@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRIBE v2 — Beyin Aktivite Görselleştirici</title>
+    <meta name="description" content="Video oynatma ile senkronize interaktif 3D beyin aktivite görselleştirmesi">
+    <link rel="stylesheet" href="style.css">
+</head>
+    <!-- Language Switcher -->
+    <button id="lang-toggle" title="Switch Language" style="position: absolute; bottom: 15px; right: 15px; z-index: 1000; background: rgba(30, 40, 60, 0.8); color: #fff; border: 1px solid rgba(130, 160, 255, 0.3); padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold;">[TR]</button>
+
+    <div id="app">
+        <!-- Left Panel: 3D Brain -->
+        <div id="brain-panel">
+            <canvas id="brain-canvas"></canvas>
+
+            <div id="loading-overlay">
+                <div class="spinner"></div>
+                <div id="loading-text" data-i18n="loading">Beyin ağı yükleniyor...</div>
+            </div>
+
+            <!-- 3D Tooltip -->
+            <div id="brain-tooltip" class="hidden"></div>
+
+            <!-- Activity Legend -->
+            <div id="legend">
+                <span class="low" data-i18n="low">Düşük</span>
+                <div id="legend-bar"></div>
+                <span class="high" data-i18n="high">Yüksek</span>
+                <span id="legend-label" data-i18n="activity">Aktivite</span>
+            </div>
+
+            <!-- Threshold Control -->
+            <div id="threshold-control">
+                <label data-i18n="threshold">Eşik</label>
+                <input type="range" id="threshold-slider" min="0" max="100" value="30" step="1">
+                <div style="display:flex;align-items:center;gap:6px;justify-content:center">
+                    <span id="threshold-value">0.30</span>
+                    <button id="threshold-reset">↺</button>
+                </div>
+            </div>
+
+            <!-- Camera Presets -->
+            <div id="camera-presets">
+                <button class="cam-btn" data-view="dorsal" data-i18n="camAxial">Aksiyel (Üst)</button>
+                <button class="cam-btn" data-view="left" data-i18n="camSagittal">Sajital (Yan)</button>
+                <button class="cam-btn" data-view="front" data-i18n="camCoronal">Koronal (Ön)</button>
+                <button class="cam-btn" data-view="posterior" data-i18n="camPosterior">Posterior (Arka)</button>
+            </div>
+
+            <!-- Brain View Controls -->
+            <div id="brain-controls">
+                <div class="toggle-group">
+                    <button class="toggle-btn active" id="btn-normal" data-i18n="btnNormal">Normal</button>
+                    <button class="toggle-btn" id="btn-inflated" data-i18n="btnInflated">Şişirilmiş</button>
+                </div>
+                <div class="toggle-group">
+                    <button class="toggle-btn active" id="btn-mode-live" data-i18n="btnLive">Canlı</button>
+                    <button class="toggle-btn" id="btn-mode-cumulative" data-i18n="btnCumul">Birikimli</button>
+                    <button class="toggle-btn" id="btn-mode-delta" data-i18n="btnDelta">Değişim</button>
+                </div>
+                <!-- Colormap Picker -->
+                <select id="colormap-select">
+                    <option value="hot" selected data-i18n="cmapHot">Isı Haritası (Hot)</option>
+                    <option value="viridis" data-i18n="cmapViridis">Doğal Renkler (Viridis)</option>
+                    <option value="plasma" data-i18n="cmapPlasma">Yüksek Kontrast (Plasma)</option>
+                </select>
+            </div>
+
+            <!-- Fullscreen Toggle -->
+            <button id="btn-fullscreen" class="panel-action-btn">⛶</button>
+        </div>
+
+        <!-- Right Panel: Video + Controls + Chart -->
+        <div id="video-panel">
+            <div id="panel-header">
+                <div id="panel-title" data-i18n="rptTitle">Beyin Tepki Raporu</div>
+                <div id="time-display"><span data-i18n="rptSec">Saniye:</span> <span id="current-ts">0</span> / <span id="total-ts">-</span></div>
+            </div>
+
+            <div id="video-container">
+                <video id="video-player" preload="auto">
+                    <source src="/video" type="video/mp4">
+                </video>
+            </div>
+
+            <div id="video-controls">
+                <button id="play-btn">▶</button>
+                <input type="range" id="progress-bar" min="0" max="100" value="0" step="0.1">
+                <span id="progress-time">0:00 / 0:00</span>
+                <div id="speed-controls">
+                    <button class="speed-btn" data-speed="0.5">0.5x</button>
+                    <button class="speed-btn active" data-speed="1">1x</button>
+                    <button class="speed-btn" data-speed="2">2x</button>
+                </div>
+            </div>
+
+            <!-- Asymmetry Gauge + ROI -->
+            <div id="mid-controls">
+                <div id="asymmetry-gauge">
+                    <div class="gauge-label" data-i18n="hemiAsym">Hemisferik Asimetri</div>
+                    <div class="gauge-wrap">
+                        <span class="gauge-side withdraw" data-i18n="rightDom">Sağ Baskın</span>
+                        <div class="gauge-track">
+                            <div class="gauge-center"></div>
+                            <div id="gauge-needle"></div>
+                        </div>
+                        <span class="gauge-side approach" data-i18n="leftDom">Sol Baskın</span>
+                    </div>
+                    <div id="gauge-value">0.00</div>
+                </div>
+
+                <div id="roi-controls">
+                    <span class="roi-label" data-i18n="roiRegion">Bölge:</span>
+                    <button class="roi-btn active" data-roi="all" id="roi-all" data-i18n="roiAll">Tümü</button>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div id="chart-container">
+                <canvas id="timeseries-chart"></canvas>
+                <div id="marker-popup" class="hidden">
+                    <input type="text" id="marker-input" maxlength="40">
+                    <button id="marker-save" data-i18n="markerAdd">Ekle</button>
+                    <button id="marker-cancel">×</button>
+                </div>
+            </div>
+
+            <!-- Export + Info -->
+            <div id="bottom-bar">
+                <div id="export-controls">
+                    <button class="export-btn" id="btn-screenshot" data-i18n="btnSs">Ekran Görüntüsü</button>
+                    <button class="export-btn" id="btn-export-report" data-i18n="btnPdf">PDF Raporu</button>
+                    <button class="export-btn tour-trigger" id="btn-tour" data-i18n="btnTour">Rehberli Tur</button>
+                </div>
+                <div id="info-bar">
+                    <span class="tag">fsaverage5 · 20.484 vertex</span>
+                    <span class="tag" id="info-timesteps">- veri</span>
+                    <span class="tag" id="info-mode" data-i18n="lblMode">Mod: Canlı</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Guided Tour System -->
+    <div id="tour-overlay" class="hidden"></div>
+    <div id="tour-highlight" class="hidden"></div>
+    <div id="tour-panel" class="hidden">
+        <button id="tour-close">✖</button>
+        <div id="tour-step-indicator"></div>
+        <div id="tour-title"></div>
+        <div id="tour-body"></div>
+        <div id="tour-nav">
+            <button id="tour-prev" data-i18n="tourPrev">← Önceki</button>
+            <button id="tour-next" data-i18n="tourNext">Sonraki →</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="colormap.js"></script>
+    <script src="i18n.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
